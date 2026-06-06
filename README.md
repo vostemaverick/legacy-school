@@ -1,0 +1,2 @@
+# legacy-school
+school website
