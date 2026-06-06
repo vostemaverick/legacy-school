@@ -1,0 +1,113 @@
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+
+const app = express();
+
+// Middleware
+app.use(express.json());
+app.use(cors());
+
+// ======================
+// DATABASE CONNECTION
+// ======================
+mongoose.connect("mongodb://127.0.0.1:27017/schoolDB")
+.then(() => console.log("Database Connected"))
+.catch((err) => console.log("DB Error:", err));
+
+// ======================
+// USER MODEL
+// ======================
+const UserSchema = new mongoose.Schema({
+    name: String,
+    email: String,
+    password: String,
+    role: {
+        type: String,
+        enum: ["admin", "teacher", "student"],
+        default: "student"
+    }
+});
+
+const User = mongoose.model("User", UserSchema);
+
+// ======================
+// REGISTER ROUTE
+// ======================
+app.post("/register", async (req, res) => {
+    try {
+        const { name, email, password, role } = req.body;
+
+        // Check if user exists
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            return res.status(400).json({ message: "User already exists" });
+        }
+
+        // Hash password
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        // Create user
+        const user = new User({
+            name,
+            email,
+            password: hashedPassword,
+            role
+        });
+
+        await user.save();
+
+        res.json({ message: "User registered successfully" });
+
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error });
+    }
+});
+
+// ======================
+// LOGIN ROUTE
+// ======================
+app.post("/login", async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        // Find user
+        const user = await User.findOne({ email });
+        if (!user) {
+            return res.status(400).json({ message: "User not found" });
+        }
+
+        // Check password
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ message: "Wrong password" });
+        }
+
+        // Create token
+        const token = jwt.sign(
+            { id: user._id, role: user.role },
+            "SECRET_KEY",
+            { expiresIn: "1h" }
+        );
+
+        res.json({
+            token,
+            role: user.role,
+            name: user.name
+        });
+
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error });
+    }
+});
+
+// ======================
+// START SERVER
+// ======================
+const PORT = 5000;
+
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
